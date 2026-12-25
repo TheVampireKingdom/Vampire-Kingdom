@@ -237,94 +237,98 @@
       message(error.message, true);
     }
   }
+  
+function videoForm(video = null) {
+  const area = $("#vkContent");
+  const editing = Boolean(video);
 
-  function videoForm(video = null) {
-    const area = $("#vkContent");
-    const editing = Boolean(video);
+  area.innerHTML = `
+    <h2>${editing ? "Edit Video" : "Add New Video"}</h2>
 
-    area.innerHTML = `
-      <h2>${editing ? "Edit Video" : "Add New Video"}</h2>
+    <form id="videoForm">
+      <label>Town Hall</label>
+      <select name="town_hall" required>
+        ${Array.from({ length: 11 }, (_, i) => i + 9).map(n => `
+          <option value="${n}" ${video?.town_hall == n ? "selected" : ""}>TH${n}</option>
+        `).join("")}
+      </select>
 
-      <form id="videoForm">
-        <label>Town Hall</label>
-        <select name="town_hall" required>
-          ${Array.from({ length: 11 }, (_, i) => i + 9).map((n) => `
-            <option value="${n}" ${video?.town_hall == n ? "selected" : ""}>TH${n}</option>
-          `).join("")}
-        </select>
+      <label>English Title</label>
+      <input name="title_en" required value="${escapeHTML(video?.title_en || "")}">
 
-        <label>English Title</label>
-        <input name="title_en" required value="${escapeHTML(video?.title_en || "")}">
+      <label>Persian Title</label>
+      <input name="title_fa" value="${escapeHTML(video?.title_fa || "")}">
 
-        <label>Persian Title</label>
-        <input name="title_fa" value="${escapeHTML(video?.title_fa || "")}">
+      <label>English Description</label>
+      <textarea name="description_en">${escapeHTML(video?.description_en || "")}</textarea>
 
-        <label>English Description</label>
-        <textarea name="description_en">${escapeHTML(video?.description_en || "")}</textarea>
+      <label>Persian Description</label>
+      <textarea name="description_fa">${escapeHTML(video?.description_fa || "")}</textarea>
 
-        <label>Persian Description</label>
-        <textarea name="description_fa">${escapeHTML(video?.description_fa || "")}</textarea>
+      <label>YouTube URL</label>
+      <input name="youtube_url" type="url" value="${escapeHTML(video?.youtube_url || "")}">
 
-        <label>YouTube URL</label>
-        <input name="youtube_url" type="url" value="${escapeHTML(video?.youtube_url || "")}">
+      <label>Thumbnail Image URL</label>
+      <input name="thumbnail_url" type="url" value="${escapeHTML(video?.thumbnail_url || "")}">
 
-        <label>Thumbnail Image URL</label>
-        <input name="thumbnail_url" type="url" value="${escapeHTML(video?.thumbnail_url || "")}">
+      <label>Status</label>
+      <select name="status">
+        <option value="draft" ${video?.status === "draft" ? "selected" : ""}>Draft</option>
+        <option value="published" ${video?.status === "published" ? "selected" : ""}>Published</option>
+      </select>
 
-        <label>Status</label>
-        <select name="status">
-          <option value="draft" ${video?.status === "draft" ? "selected" : ""}>Draft</option>
-          <option value="published" ${video?.status === "published" ? "selected" : ""}>Published</option>
-        </select>
+      <label>Sort Order</label>
+      <input name="sort_order" type="number" value="${video?.sort_order ?? 0}">
 
-        <label>Sort Order</label>
-        <input name="sort_order" type="number" value="${video?.sort_order ?? 0}">
+      <button type="button" id="saveVideo">Save Changes</button>
+      <button type="button" id="cancelVideo">Cancel</button>
+    </form>
+  `;
 
-        <button type="submit">${editing ? "Save Changes" : "Create Video"}</button>
-        <button type="button" id="cancelVideo">Cancel</button>
-      </form>
-    `;
+  $("#cancelVideo").onclick = showVideos;
 
-    $("#cancelVideo").onclick = showVideos;
+  $("#saveVideo").onclick = async () => {
+    const button = $("#saveVideo");
+    const form = $("#videoForm");
 
-    $("#videoForm").onsubmit = async (event) => {
-      alert("SAVE CLICKED");
-      event.preventDefault();
+    button.disabled = true;
+    button.textContent = "Saving...";
 
-      const form = new FormData(event.currentTarget);
-      const data = Object.fromEntries(form.entries());
+    try {
+      const values = Object.fromEntries(new FormData(form).entries());
 
-      data.town_hall = Number(data.town_hall);
-      data.sort_order = Number(data.sort_order || 0);
-      data.published_at =
-        data.status === "published"
+      values.town_hall = Number(values.town_hall);
+      values.sort_order = Number(values.sort_order || 0);
+      values.published_at =
+        values.status === "published"
           ? (video?.published_at || new Date().toISOString())
           : null;
 
-      data.updated_at = new Date().toISOString();
+      values.updated_at = new Date().toISOString();
 
-      if (!data.slug) {
-        data.slug = (data.title_en || "video")
+      values.slug = video?.slug ||
+        (values.title_en || "video")
           .toLowerCase()
           .trim()
           .replace(/[^a-z0-9]+/g, "-")
           .replace(/^-|-$/g, "");
-      }
 
       const result = editing
-        ? await db.from("videos").update(data).eq("id", video.id)
-        : await db.from("videos").insert(data);
+        ? await db.from("videos").update(values).eq("id", video.id)
+        : await db.from("videos").insert(values);
 
-      if (result.error) {
-        message(result.error.message, true);
-        return;
-      }
+      if (result.error) throw result.error;
 
       message("Video saved successfully.");
-      showVideos();
-    };
-  }
+      await showVideos();
 
+    } catch (error) {
+      message("Save failed: " + error.message, true);
+      button.disabled = false;
+      button.textContent = "Save Changes";
+    }
+  };
+}
   async function deleteVideo(id) {
     if (!confirm("Delete this video and all its maps?")) return;
 
@@ -556,3 +560,4 @@
 
   start();
 })();
+ 

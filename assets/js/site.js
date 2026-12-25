@@ -17,17 +17,43 @@
     if (!db) return;
     try {
       const [bases, strategies, hub] = await Promise.all([
-        db.from("videos").select("*").eq("published", true).order("created_at", {ascending:false}),
-        db.from("strategies").select("*").eq("published", true).order("created_at", {ascending:false}),
-        db.from("hub_articles").select("*").eq("published", true).order("created_at", {ascending:false})
-      ]);
-      if (bases.error || strategies.error || hub.error) throw (bases.error || strategies.error || hub.error);
-      records = [
-        ...(bases.data || []).map(x => ({...x, kind:"base", title:x.title || x.name, image_url:x.cover_url || x.image_url})),
-        ...(strategies.data || []).map(x => ({...x, kind:"strategy"})),
-        ...(hub.data || []).map(x => ({...x, kind:"hub"}))
-      ];
-      render();
+  db.from("videos").select("*").eq("status", "published").order("created_at", {ascending:false}),
+  db.from("strategies").select("*").eq("status", "published").order("created_at", {ascending:false}),
+  db.from("hub_articles").select("*").eq("status", "published").order("created_at", {ascending:false})
+]);
+
+if (bases.error || strategies.error || hub.error) {
+  throw (bases.error || strategies.error || hub.error);
+}
+
+records = [
+  ...(bases.data || []).map(x => ({
+    ...x,
+    kind: "base",
+    title: x.title_en,
+    summary: x.description_en,
+    body: x.description_en,
+    image_url: x.thumbnail_url
+  })),
+  ...(strategies.data || []).map(x => ({
+    ...x,
+    kind: "strategy",
+    title: x.title_en,
+    summary: x.description_en,
+    body: x.content_en,
+    image_url: x.image_url
+  })),
+  ...(hub.data || []).map(x => ({
+    ...x,
+    kind: "hub",
+    title: x.title_en,
+    summary: x.description_en,
+    body: x.content_en,
+    image_url: x.image_url
+  }))
+];
+
+render();
     } catch (e) {
       console.error("Vampire Kingdom content load:", e);
       ["#baseGrid","#strategyGrid","#hubGrid"].forEach(s => $(s).innerHTML = '<div class="empty-state">Content database is not ready yet. Complete the Supabase setup to publish content.</div>');

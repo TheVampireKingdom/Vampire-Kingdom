@@ -1,1 +1,3 @@
-
+-- DO NOT RUN YET.
+-- We will inspect/align this with the existing Supabase tables before applying migrations.
+-- Existing videos/maps/admin_users data must be preserved.

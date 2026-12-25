@@ -68,17 +68,73 @@ render();
   const towns = Array.from({length:11},(_,i)=>i+9);
   $("#townhallRow").innerHTML = towns.map(n=>`<button class="townhall-button ${n===19?'active':''}" data-th="${n}">TH ${n}</button>`).join("");
   $("#townhallRow").addEventListener("click", e => { const b=e.target.closest("[data-th]"); if(!b)return; currentTH=Number(b.dataset.th); document.querySelectorAll(".townhall-button").forEach(x=>x.classList.toggle("active",x===b)); render(); });
-  function openRecord(item) {
-    if (!item) return;
-    const body=$("#dialogBody");
-    body.innerHTML=`<span class="eyebrow">${item.kind==="base"?"BASE LAYOUT":item.kind==="strategy"?"ATTACK STRATEGY":"KINGDOM HUB"}</span>
-      <h2>${esc(item.title || item.name)}</h2><img src="${esc(item.image_url || placeholder)}" alt="">
-      <p>${esc(item.body || item.content || item.description || item.summary || "")}</p>
-      ${item.youtube_url?`<a class="primary-button" href="${esc(item.youtube_url)}" target="_blank" rel="noopener">WATCH ON YOUTUBE ↗</a>`:""}
-      ${item.copy_link?`<button class="copy-button" id="copyItem">COPY LINK</button>`:""}`;
-    if(item.copy_link) $("#copyItem").addEventListener("click", async()=>{await navigator.clipboard.writeText(item.copy_link);$("#copyItem").textContent="COPIED ✓";});
-    $("#contentDialog").showModal();
+  
+async function openRecord(item) {
+  if (!item) return;
+
+  const body = $("#dialogBody");
+
+  body.innerHTML = `
+    <span class="eyebrow">${item.kind === "base" ? "BASE LAYOUT" : item.kind === "strategy" ? "ATTACK STRATEGY" : "KINGDOM HUB"}</span>
+    <h2>${esc(item.title || item.name)}</h2>
+    <img src="${esc(item.image_url || placeholder)}" alt="">
+    <p>${esc(item.body || item.content || item.description || item.summary || "")}</p>
+    ${item.youtube_url ? `<a class="primary-button" href="${esc(item.youtube_url)}" target="_blank" rel="noopener">WATCH ON YOUTUBE ↗</a>` : ""}
+    ${item.copy_link ? `<button class="copy-button" id="copyItem">COPY LINK</button>` : ""}
+    ${item.kind === "base" ? `<div id="mapList"><p>Loading maps...</p></div>` : ""}
+  `;
+
+  if (item.copy_link) {
+    $("#copyItem").addEventListener("click", async () => {
+      await navigator.clipboard.writeText(item.copy_link);
+      $("#copyItem").textContent = "COPIED ✓";
+    });
   }
+
+  $("#contentDialog").showModal();
+
+  if (item.kind === "base" && db) {
+    const mapList = $("#mapList");
+
+    const { data: maps, error } = await db
+      .from("maps")
+      .select("*")
+      .eq("video_id", item.id)
+      .eq("is_published", true)
+      .order("sort_order", { ascending: true });
+
+    if (error) {
+      console.error("Map loading error:", error);
+      mapList.innerHTML = "<p>Could not load maps.</p>";
+      return;
+    }
+
+    if (!maps || maps.length === 0) {
+      mapList.innerHTML = "<p>No published maps yet.</p>";
+      return;
+    }
+
+    mapList.innerHTML = `
+      <h3>MAP LAYOUTS</h3>
+      ${maps.map(map => `
+        <article class="map-item">
+          <h4>${esc(map.title_en || `Map ${map.map_number}`)}</h4>
+          <img src="${esc(map.image_url || placeholder)}" alt="">
+          ${map.description_en ? `<p>${esc(map.description_en)}</p>` : ""}
+          ${map.copy_link ? `<button class="copy-button" data-copy="${esc(map.copy_link)}">COPY LINK</button>` : ""}
+        </article>
+      `).join("")}
+    `;
+
+    mapList.querySelectorAll("[data-copy]").forEach(button => {
+      button.addEventListener("click", async () => {
+        await navigator.clipboard.writeText(button.dataset.copy);
+        button.textContent = "COPIED ✓";
+      });
+    });
+  }
+}
+
   function doSearch() {
     const q=$("#globalSearch").value.trim().toLowerCase();
     const found=records.filter(x=>(searchKind==="all"||x.kind===searchKind) && (!q || [x.title,x.name,x.summary,x.description,x.body].join(" ").toLowerCase().includes(q)));

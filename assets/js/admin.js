@@ -288,6 +288,7 @@
     $("#cancelVideo").onclick = showVideos;
 
     $("#videoForm").onsubmit = async (event) => {
+      alert("SAVE CLICKED");
       event.preventDefault();
 
       const form = new FormData(event.currentTarget);

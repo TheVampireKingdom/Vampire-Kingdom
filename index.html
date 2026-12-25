@@ -1,1 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#100D18">
+  <meta name="description" content="Vampire Kingdom — Clash of Clans bases, strategies, guides and analysis.">
+  <title>Vampire Kingdom | Rule the Battlefield</title>
+  <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/site.css">
+</head>
+<body>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+  <header class="site-header">
+    <a class="brand" href="index.html"><img src="assets/images/kingdom-mark.svg" alt=""><span>VAMPIRE <b>KINGDOM</b></span></a>
+    <button class="menu-toggle" id="menuToggle" aria-label="Open menu">☰</button>
+    <nav id="mainNav">
+      <a href="#home" data-i18n="navHome">Home</a><a href="#bases" data-i18n="navBases">Bases</a>
+      <a href="#strategies" data-i18n="navStrategies">Strategies</a><a href="#hub" data-i18n="navHub">Kingdom Hub</a>
+    </nav>
+    <div class="header-actions"><button class="lang-switch" id="langSwitch">FA</button><a class="outline-button" href="admin/" data-i18n="admin">Admin</a></div>
+  </header>
+  <main>
+    <section class="hero" id="home">
+      <div class="hero-content">
+        <p class="eyebrow">WELCOME TO THE KINGDOM</p>
+        <h1>RULE THE <em>BATTLEFIELD.</em><br>DEFEND YOUR KINGDOM.</h1>
+        <p class="hero-copy">Discover powerful Clash of Clans bases, attack strategies, guides and battlefield intelligence.</p>
+        <a class="primary-button" href="#bases">EXPLORE THE KINGDOM <span>↗</span></a>
+      </div>
+      <div class="hero-seal"><img src="assets/images/kingdom-mark.svg" alt=""></div>
+      <div class="hero-bottom"><span>CLASH OF CLANS • COMMUNITY • STRATEGY</span><span>EST. FOR THE BOLD</span></div>
+    </section>
 
+    <section class="search-section section-wrap">
+      <div class="section-heading"><p class="eyebrow">FIND YOUR NEXT ADVANTAGE</p><h2>SEARCH THE <em>KINGDOM</em></h2></div>
+      <div class="search-box"><span>⌕</span><input id="globalSearch" type="search" placeholder="Search anything..." autocomplete="off"><button id="searchButton">SEARCH</button></div>
+      <div class="search-filters" id="searchFilters">
+        <button class="filter active" data-kind="all">All</button><button class="filter" data-kind="base">Bases</button><button class="filter" data-kind="strategy">Strategies</button><button class="filter" data-kind="hub">Kingdom Hub</button>
+      </div>
+      <div id="searchResults" class="content-grid hidden"></div>
+    </section>
+
+    <section class="section-wrap categories">
+      <div class="section-heading"><p class="eyebrow">CHOOSE YOUR PATH</p><h2>ENTER THE <em>KINGDOM</em></h2></div>
+      <div class="category-grid">
+        <a class="category-card" href="#bases"><span class="category-number">01</span><div class="category-icon">♜</div><h3>BASES</h3><p>Defensive layouts for war, legends and farming.</p><span class="card-link">EXPLORE BASES ↗</span></a>
+        <a class="category-card" href="#strategies"><span class="category-number">02</span><div class="category-icon">⚔</div><h3>STRATEGIES</h3><p>Attack plans, army compositions and battle tactics.</p><span class="card-link">VIEW STRATEGIES ↗</span></a>
+        <a class="category-card" href="#hub"><span class="category-number">03</span><div class="category-icon">✦</div><h3>KINGDOM HUB</h3><p>Analysis, comparisons, tutorials, guides and updates.</p><span class="card-link">ENTER THE HUB ↗</span></a>
+      </div>
+    </section>
+
+    <section class="section-wrap" id="bases">
+      <div class="section-heading split-heading"><div><p class="eyebrow">BUILD YOUR DEFENSE</p><h2>THE <em>BASE ARCHIVE</em></h2></div><p>Choose your Town Hall and explore the latest layouts.</p></div>
+      <div class="townhall-row" id="townhallRow"></div>
+      <div id="baseGrid" class="content-grid"><div class="empty-state">Connect Supabase to load published base videos.</div></div>
+    </section>
+
+    <section class="section-wrap" id="strategies">
+      <div class="section-heading split-heading"><div><p class="eyebrow">MASTER THE ATTACK</p><h2>ATTACK <em>STRATEGIES</em></h2></div><p>Learn the plan. Execute with precision.</p></div>
+      <div id="strategyGrid" class="content-grid"><div class="empty-state">Strategies will appear here after the content database is connected.</div></div>
+    </section>
+
+    <section class="section-wrap" id="hub">
+      <div class="section-heading split-heading"><div><p class="eyebrow">KNOWLEDGE IS POWER</p><h2>KINGDOM <em>HUB</em></h2></div><p>Analysis, guides, tutorials and updates in one place.</p></div>
+      <div id="hubGrid" class="content-grid"><div class="empty-state">Kingdom Hub articles will appear here after the content database is connected.</div></div>
+    </section>
+  </main>
+  <footer class="site-footer"><div class="footer-brand"><img src="assets/images/kingdom-mark.svg" alt=""><div><strong>VAMPIRE KINGDOM</strong><p>Build. Attack. Dominate.</p></div></div><div class="footer-links"><a href="#bases">Bases</a><a href="#strategies">Strategies</a><a href="#hub">Kingdom Hub</a><a href="https://www.youtube.com/@TheVampireKingdom" target="_blank" rel="noopener">YouTube ↗</a></div><p class="copyright">© <span id="year"></span> Vampire Kingdom. All rights reserved.</p></footer>
+
+  <dialog id="contentDialog" class="content-dialog"><button class="dialog-close" id="dialogClose" aria-label="Close">×</button><div id="dialogBody"></div></dialog>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script><script src="assets/js/site.js"></script>
+</body></html>

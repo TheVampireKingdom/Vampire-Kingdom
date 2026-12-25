@@ -257,6 +257,26 @@ function videoForm(video = null) {
       <input name="title_en" required value="${escapeHTML(video?.title_en || "")}">
 
       <label>Persian Title</label>
+
+function videoForm(video = null) {
+  const area = $("#vkContent");
+  const editing = Boolean(video);
+
+  area.innerHTML = `
+    <h2>${editing ? "Edit Video" : "Add New Video"}</h2>
+
+    <form id="videoForm">
+      <label>Town Hall</label>
+      <select name="town_hall" required>
+        ${Array.from({ length: 11 }, (_, i) => i + 9).map(n => `
+          <option value="${n}" ${video?.town_hall == n ? "selected" : ""}>TH${n}</option>
+        `).join("")}
+      </select>
+
+      <label>English Title</label>
+      <input name="title_en" required value="${escapeHTML(video?.title_en || "")}">
+
+      <label>Persian Title</label>
       <input name="title_fa" value="${escapeHTML(video?.title_fa || "")}">
 
       <label>English Description</label>
@@ -270,6 +290,9 @@ function videoForm(video = null) {
 
       <label>Thumbnail Image URL</label>
       <input name="thumbnail_url" type="url" value="${escapeHTML(video?.thumbnail_url || "")}">
+
+      <label>Or Upload Thumbnail From Phone</label>
+      <input id="thumbnailFile" type="file" accept="image/*">
 
       <label>Status</label>
       <select name="status">
@@ -296,6 +319,28 @@ function videoForm(video = null) {
 
     try {
       const values = Object.fromEntries(new FormData(form).entries());
+
+      const file = $("#thumbnailFile").files[0];
+
+      if (file) {
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
+        const filePath = `thumbnails/${Date.now()}-${safeName}`;
+
+        const { error: uploadError } = await db.storage
+          .from("vampire-assets")
+          .upload(filePath, file, {
+            contentType: file.type,
+            upsert: false
+          });
+
+        if (uploadError) throw uploadError;
+
+        const { data: publicData } = db.storage
+          .from("vampire-assets")
+          .getPublicUrl(filePath);
+
+        values.thumbnail_url = publicData.publicUrl;
+      }
 
       values.town_hall = Number(values.town_hall);
       values.sort_order = Number(values.sort_order || 0);
@@ -329,7 +374,6 @@ function videoForm(video = null) {
     }
   };
 }
-  async function deleteVideo(id) {
     if (!confirm("Delete this video and all its maps?")) return;
 
     const mapDelete = await db.from("maps").delete().eq("video_id", id);

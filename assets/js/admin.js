@@ -1,10 +1,557 @@
 (() => {
- const cfg=window.VK_CONFIG||{}, ready=Boolean(cfg.SUPABASE_URL&&cfg.SUPABASE_ANON_KEY&&window.supabase);
- const client=ready?window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY):null;
- const $=s=>document.querySelector(s), login=$("#loginPanel"), dash=$("#dashboard");
- function showSession(session){login.classList.toggle("hidden",!!session);dash.classList.toggle("hidden",!session);}
- async function refresh(){if(!client)return;for(const [table,id] of [["videos","#baseCount"],["strategies","#strategyCount"],["hub_articles","#hubCount"]]){const {count,error}=await client.from(table).select("*",{count:"exact",head:true});$(id).textContent=error?"—":count;}}
- if(client){client.auth.getSession().then(({data})=>{showSession(data.session);if(data.session)refresh();});}
- $("#loginForm").addEventListener("submit",async e=>{e.preventDefault();$("#loginError").textContent="";if(!client){$("#loginError").textContent="Supabase is not configured yet. We will connect it in the next stage.";return;}const {error}=await client.auth.signInWithPassword({email:$("#email").value,password:$("#password").value});if(error){$("#loginError").textContent=error.message;return;}showSession(true);refresh();});
- $("#logout").addEventListener("click",async()=>{if(client)await client.auth.signOut();showSession(false);});
+  "use strict";
+
+  const cfg = window.VK_CONFIG || {};
+  const ready = Boolean(
+    cfg.SUPABASE_URL &&
+    cfg.SUPABASE_ANON_KEY &&
+    window.supabase
+  );
+
+  const db = ready
+    ? window.supabase.createClient(
+        cfg.SUPABASE_URL,
+        cfg.SUPABASE_ANON_KEY
+      )
+    : null;
+
+  const $ = (s) => document.querySelector(s);
+  const login = $("#loginPanel");
+  const dashboard = $("#dashboard");
+
+  let currentVideo = null;
+  let videos = [];
+  let maps = [];
+
+  const escapeHTML = (value = "") =>
+    String(value).replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    })[c]);
+
+  function message(text, error = false) {
+    let box = $("#adminMessage");
+
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "adminMessage";
+      dashboard.prepend(box);
+    }
+
+    box.textContent = text;
+    box.style.cssText =
+      "padding:12px;margin:12px 0;border-radius:8px;background:" +
+      (error ? "#48233F" : "#211526") +
+      ";color:white";
+
+    window.setTimeout(() => {
+      box.textContent = "";
+    }, 4500);
+  }
+
+  function showSession(active) {
+    login.classList.toggle("hidden", active);
+    dashboard.classList.toggle("hidden", !active);
+  }
+
+  function addStyles() {
+    if ($("#vkAdminStyles")) return;
+
+    const style = document.createElement("style");
+    style.id = "vkAdminStyles";
+    style.textContent = `
+      #vkManager{color:#fff;font-family:inherit}
+      #vkManager .vk-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}
+      #vkManager button{cursor:pointer;border:0;border-radius:8px;padding:10px 15px;background:#752B5C;color:white}
+      #vkManager button:hover{background:#A83279}
+      #vkManager input,#vkManager textarea,#vkManager select{
+        width:100%;box-sizing:border-box;padding:11px;margin:6px 0 14px;
+        border:1px solid #48233F;border-radius:8px;background:#211526;color:white
+      }
+      #vkManager label{display:block;color:#B9A5C4}
+      #vkManager .vk-card{background:#211526;padding:16px;border-radius:12px;margin:12px 0}
+      #vkManager .vk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+      #vkManager .vk-danger{background:#842D45}
+      #vkManager img{max-width:100%;border-radius:8px}
+      #vkManager .vk-muted{color:#B9A5C4;font-size:13px}
+    `;
+    document.head.appendChild(style);
+  }
+
+  function renderManager() {
+    addStyles();
+
+    let root = $("#vkManager");
+
+    if (!root) {
+      root = document.createElement("section");
+      root.id = "vkManager";
+      dashboard.appendChild(root);
+    }
+
+    root.innerHTML = `
+      <h2>VAMPIRE KINGDOM — CONTENT MANAGER</h2>
+
+      <div class="vk-tabs">
+        <button data-page="overview">Dashboard</button>
+        <button data-page="videos">Manage Bases</button>
+        <button data-page="strategies">Strategies</button>
+        <button data-page="hub">Kingdom Hub</button>
+      </div>
+
+      <div id="vkContent"></div>
+    `;
+
+    root.querySelectorAll("[data-page]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const page = button.dataset.page;
+
+        if (page === "overview") showOverview();
+        if (page === "videos") showVideos();
+        if (page === "strategies") showExtra("strategies");
+        if (page === "hub") showExtra("hub_articles");
+      });
+    });
+
+    showOverview();
+  }
+
+  async function loadVideos() {
+    const { data, error } = await db
+      .from("videos")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+
+    videos = data || [];
+    return videos;
+  }
+
+  async function loadMaps(videoId) {
+    const { data, error } = await db
+      .from("maps")
+      .select("*")
+      .eq("video_id", videoId)
+      .order("sort_order", { ascending: true });
+
+    if (error) throw error;
+
+    maps = data || [];
+    return maps;
+  }
+
+  async function showOverview() {
+    const area = $("#vkContent");
+    area.innerHTML = "<p>Loading dashboard...</p>";
+
+    try {
+      const [videoRows, mapResult, strategyResult, hubResult] =
+        await Promise.all([
+          db.from("videos").select("id", { count: "exact", head: true }),
+          db.from("maps").select("id", { count: "exact", head: true }),
+          db.from("strategies").select("id", { count: "exact", head: true }),
+          db.from("hub_articles").select("id", { count: "exact", head: true })
+        ]);
+
+      area.innerHTML = `
+        <h2>Dashboard</h2>
+        <div class="vk-grid">
+          <div class="vk-card"><h3>Videos</h3><h1>${videoRows.count ?? "—"}</h1></div>
+          <div class="vk-card"><h3>Maps</h3><h1>${mapResult.count ?? "—"}</h1></div>
+          <div class="vk-card"><h3>Strategies</h3><h1>${strategyResult.count ?? "—"}</h1></div>
+          <div class="vk-card"><h3>Kingdom Hub</h3><h1>${hubResult.count ?? "—"}</h1></div>
+        </div>
+      `;
+
+      const errors = [
+        videoRows.error,
+        mapResult.error,
+        strategyResult.error,
+        hubResult.error
+      ].filter(Boolean);
+
+      if (errors.length) {
+        message("Some tables are not ready. Check the database migration.", true);
+      }
+    } catch (error) {
+      area.innerHTML = "";
+      message(error.message, true);
+    }
+  }
+
+  async function showVideos() {
+    const area = $("#vkContent");
+    area.innerHTML = "<p>Loading videos...</p>";
+
+    try {
+      await loadVideos();
+
+      area.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <h2>Manage Bases</h2>
+          <button id="addVideo">+ Add Video</button>
+        </div>
+        <div id="videoList"></div>
+      `;
+
+      $("#addVideo").onclick = () => videoForm();
+
+      const list = $("#videoList");
+
+      if (!videos.length) {
+        list.innerHTML = '<p class="vk-muted">No videos found.</p>';
+        return;
+      }
+
+      list.innerHTML = videos.map((video) => `
+        <div class="vk-card">
+          <h3>${escapeHTML(video.title_en || video.title_fa || "Untitled")}</h3>
+          <p class="vk-muted">
+            TH${escapeHTML(video.town_hall)} · ${escapeHTML(video.status)}
+          </p>
+          <button data-edit="${video.id}">Edit</button>
+          <button data-maps="${video.id}">Manage Maps</button>
+          <button class="vk-danger" data-delete="${video.id}">Delete</button>
+        </div>
+      `).join("");
+
+      list.querySelectorAll("[data-edit]").forEach((button) => {
+        button.onclick = () =>
+          videoForm(videos.find((v) => v.id === button.dataset.edit));
+      });
+
+      list.querySelectorAll("[data-maps]").forEach((button) => {
+        button.onclick = () => showMaps(button.dataset.maps);
+      });
+
+      list.querySelectorAll("[data-delete]").forEach((button) => {
+        button.onclick = () => deleteVideo(button.dataset.delete);
+      });
+
+    } catch (error) {
+      area.innerHTML = "";
+      message(error.message, true);
+    }
+  }
+
+  function videoForm(video = null) {
+    const area = $("#vkContent");
+    const editing = Boolean(video);
+
+    area.innerHTML = `
+      <h2>${editing ? "Edit Video" : "Add New Video"}</h2>
+
+      <form id="videoForm">
+        <label>Town Hall</label>
+        <select name="town_hall" required>
+          ${Array.from({ length: 11 }, (_, i) => i + 9).map((n) => `
+            <option value="${n}" ${video?.town_hall == n ? "selected" : ""}>TH${n}</option>
+          `).join("")}
+        </select>
+
+        <label>English Title</label>
+        <input name="title_en" required value="${escapeHTML(video?.title_en || "")}">
+
+        <label>Persian Title</label>
+        <input name="title_fa" value="${escapeHTML(video?.title_fa || "")}">
+
+        <label>English Description</label>
+        <textarea name="description_en">${escapeHTML(video?.description_en || "")}</textarea>
+
+        <label>Persian Description</label>
+        <textarea name="description_fa">${escapeHTML(video?.description_fa || "")}</textarea>
+
+        <label>YouTube URL</label>
+        <input name="youtube_url" type="url" value="${escapeHTML(video?.youtube_url || "")}">
+
+        <label>Thumbnail Image URL</label>
+        <input name="thumbnail_url" type="url" value="${escapeHTML(video?.thumbnail_url || "")}">
+
+        <label>Status</label>
+        <select name="status">
+          <option value="draft" ${video?.status === "draft" ? "selected" : ""}>Draft</option>
+          <option value="published" ${video?.status === "published" ? "selected" : ""}>Published</option>
+        </select>
+
+        <label>Sort Order</label>
+        <input name="sort_order" type="number" value="${video?.sort_order ?? 0}">
+
+        <button type="submit">${editing ? "Save Changes" : "Create Video"}</button>
+        <button type="button" id="cancelVideo">Cancel</button>
+      </form>
+    `;
+
+    $("#cancelVideo").onclick = showVideos;
+
+    $("#videoForm").onsubmit = async (event) => {
+      event.preventDefault();
+
+      const form = new FormData(event.currentTarget);
+      const data = Object.fromEntries(form.entries());
+
+      data.town_hall = Number(data.town_hall);
+      data.sort_order = Number(data.sort_order || 0);
+      data.published_at =
+        data.status === "published"
+          ? (video?.published_at || new Date().toISOString())
+          : null;
+
+      data.updated_at = new Date().toISOString();
+
+      if (!data.slug) {
+        data.slug = (data.title_en || "video")
+          .toLowerCase()
+          .trim()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "");
+      }
+
+      const result = editing
+        ? await db.from("videos").update(data).eq("id", video.id)
+        : await db.from("videos").insert(data);
+
+      if (result.error) {
+        message(result.error.message, true);
+        return;
+      }
+
+      message("Video saved successfully.");
+      showVideos();
+    };
+  }
+
+  async function deleteVideo(id) {
+    if (!confirm("Delete this video and all its maps?")) return;
+
+    const mapDelete = await db.from("maps").delete().eq("video_id", id);
+
+    if (mapDelete.error) {
+      message(mapDelete.error.message, true);
+      return;
+    }
+
+    const result = await db.from("videos").delete().eq("id", id);
+
+    if (result.error) {
+      message(result.error.message, true);
+      return;
+    }
+
+    message("Video deleted.");
+    showVideos();
+  }
+
+  async function showMaps(videoId) {
+    currentVideo = videoId;
+
+    const area = $("#vkContent");
+    area.innerHTML = "<p>Loading maps...</p>";
+
+    try {
+      await loadMaps(videoId);
+
+      const video = videos.find((v) => v.id === videoId);
+
+      area.innerHTML = `
+        <h2>Maps — ${escapeHTML(video?.title_en || "")}</h2>
+        <button id="addMap">+ Add Map</button>
+        <button id="backVideos">Back to Videos</button>
+        <div id="mapList"></div>
+      `;
+
+      $("#addMap").onclick = () => mapForm();
+      $("#backVideos").onclick = showVideos;
+
+      const list = $("#mapList");
+
+      if (!maps.length) {
+        list.innerHTML = '<p class="vk-muted">No maps found.</p>';
+        return;
+      }
+
+      list.innerHTML = maps.map((map) => `
+        <div class="vk-card">
+          <h3>Map #${escapeHTML(map.map_number)} — ${escapeHTML(map.title_en || "")}</h3>
+          ${map.image_url ? `<img src="${escapeHTML(map.image_url)}" alt="">` : ""}
+          <p class="vk-muted">${map.is_published ? "Published" : "Draft"}</p>
+          <button data-edit-map="${map.id}">Edit</button>
+          <button class="vk-danger" data-delete-map="${map.id}">Delete</button>
+        </div>
+      `).join("");
+
+      list.querySelectorAll("[data-edit-map]").forEach((button) => {
+        button.onclick = () =>
+          mapForm(maps.find((m) => m.id === button.dataset.editMap));
+      });
+
+      list.querySelectorAll("[data-delete-map]").forEach((button) => {
+        button.onclick = () => deleteMap(button.dataset.deleteMap);
+      });
+
+    } catch (error) {
+      area.innerHTML = "";
+      message(error.message, true);
+    }
+  }
+
+  function mapForm(map = null) {
+    const area = $("#vkContent");
+    const editing = Boolean(map);
+
+    area.innerHTML = `
+      <h2>${editing ? "Edit Map" : "Add Map"}</h2>
+
+      <form id="mapForm">
+        <label>Map Number</label>
+        <input name="map_number" type="number" required value="${map?.map_number ?? (maps.length + 1)}">
+
+        <label>English Title</label>
+        <input name="title_en" value="${escapeHTML(map?.title_en || "")}">
+
+        <label>Persian Title</label>
+        <input name="title_fa" value="${escapeHTML(map?.title_fa || "")}">
+
+        <label>English Description</label>
+        <textarea name="description_en">${escapeHTML(map?.description_en || "")}</textarea>
+
+        <label>Persian Description</label>
+        <textarea name="description_fa">${escapeHTML(map?.description_fa || "")}</textarea>
+
+        <label>Map Image URL</label>
+        <input name="image_url" type="url" value="${escapeHTML(map?.image_url || "")}">
+
+        <label>Copy Base Link</label>
+        <input name="copy_link" type="url" value="${escapeHTML(map?.copy_link || "")}">
+
+        <label>Owner Name</label>
+        <input name="owner_name" value="${escapeHTML(map?.owner_name || "")}">
+
+        <label>Sort Order</label>
+        <input name="sort_order" type="number" value="${map?.sort_order ?? 0}">
+
+        <label>
+          <input name="is_published" type="checkbox" style="width:auto"
+            ${map?.is_published ? "checked" : ""}>
+          Published
+        </label>
+
+        <button type="submit">${editing ? "Save Changes" : "Create Map"}</button>
+        <button type="button" id="cancelMap">Cancel</button>
+      </form>
+    `;
+
+    $("#cancelMap").onclick = () => showMaps(currentVideo);
+
+    $("#mapForm").onsubmit = async (event) => {
+      event.preventDefault();
+
+      const form = new FormData(event.currentTarget);
+      const data = Object.fromEntries(form.entries());
+
+      data.video_id = currentVideo;
+      data.map_number = Number(data.map_number);
+      data.sort_order = Number(data.sort_order || 0);
+      data.is_published = form.has("is_published");
+      data.updated_at = new Date().toISOString();
+
+      const result = editing
+        ? await db.from("maps").update(data).eq("id", map.id)
+        : await db.from("maps").insert(data);
+
+      if (result.error) {
+        message(result.error.message, true);
+        return;
+      }
+
+      message("Map saved successfully.");
+      showMaps(currentVideo);
+    };
+  }
+
+  async function deleteMap(id) {
+    if (!confirm("Delete this map?")) return;
+
+    const result = await db.from("maps").delete().eq("id", id);
+
+    if (result.error) {
+      message(result.error.message, true);
+      return;
+    }
+
+    message("Map deleted.");
+    showMaps(currentVideo);
+  }
+
+  async function showExtra(table) {
+    const area = $("#vkContent");
+    const label = table === "strategies" ? "Strategies" : "Kingdom Hub";
+
+    area.innerHTML = `
+      <h2>${label}</h2>
+      <p class="vk-muted">
+        This section needs its database table and migration before content management can be enabled.
+      </p>
+    `;
+
+    const { error } = await db.from(table).select("id").limit(1);
+
+    if (error) {
+      message("Database table not ready: " + error.message, true);
+    } else {
+      message("Table exists. Full editor will be enabled after schema alignment.");
+    }
+  }
+
+  async function start() {
+    if (!db) {
+      $("#loginError").textContent =
+        "Supabase configuration is missing.";
+      return;
+    }
+
+    const { data, error } = await db.auth.getSession();
+
+    if (error) {
+      $("#loginError").textContent = error.message;
+      return;
+    }
+
+    showSession(Boolean(data.session));
+
+    if (data.session) renderManager();
+  }
+
+  $("#loginForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    $("#loginError").textContent = "";
+
+    if (!db) {
+      $("#loginError").textContent = "Supabase is not configured.";
+      return;
+    }
+
+    const { error } = await db.auth.signInWithPassword({
+      email: $("#email").value.trim(),
+      password: $("#password").value
+    });
+
+    if (error) {
+      $("#loginError").textContent = error.message;
+      return;
+    }
+
+    showSession(true);
+    renderManager();
+  });
+
+  $("#logout").addEventListener("click", async () => {
+    if (db) await db.auth.signOut();
+    showSession(false);
+  });
+
+  start();
 })();

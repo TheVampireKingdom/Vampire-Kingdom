@@ -492,24 +492,151 @@ function videoForm(video = null) {
   }
 
   async function showExtra(table) {
-    const area = $("#vkContent");
-    const label = table === "strategies" ? "Strategies" : "Kingdom Hub";
+  const label = table === "strategies" ? "Strategies" : "Kingdom Hub";
+  const area = $("#vkContent");
 
-    area.innerHTML = `
-      <h2>${label}</h2>
-      <p class="vk-muted">
-        This section needs its database table and migration before content management can be enabled.
-      </p>
-    `;
+  area.innerHTML = `
+    <h2>${label}</h2>
+    <button id="addExtra">+ Add New</button>
+    <div id="extraList">Loading...</div>
+  `;
 
-    const { error } = await db.from(table).select("id").limit(1);
+  $("#addExtra").onclick = () => extraForm(table);
 
-    if (error) {
-      message("Database table not ready: " + error.message, true);
-    } else {
-      message("Table exists. Full editor will be enabled after schema alignment.");
-    }
+  const { data, error } = await db
+    .from(table)
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    message(error.message, true);
+    return;
   }
+
+  $("#extraList").innerHTML = data.length ? data.map(item => `
+    <article class="vk-card">
+      <h3>${escapeHTML(item.title_en)}</h3>
+      <p>${item.status}</p>
+      <button data-edit="${item.id}">Edit</button>
+      <button data-delete="${item.id}">Delete</button>
+    </article>
+  `).join("") : "<p>No content yet.</p>";
+
+  data.forEach(item => {
+    const edit = document.querySelector(`[data-edit="${item.id}"]`);
+    const del = document.querySelector(`[data-delete="${item.id}"]`);
+
+    edit.onclick = () => extraForm(table, item);
+    del.onclick = () => deleteExtra(table, item.id);
+  });
+}
+
+function extraForm(table, item = null) {
+  const area = $("#vkContent");
+  const strategy = table === "strategies";
+
+  area.innerHTML = `
+    <h2>${item ? "Edit" : "Add"} ${strategy ? "Strategy" : "Article"}</h2>
+
+    <form id="extraForm">
+      <label>English Title</label>
+      <input name="title_en" required value="${escapeHTML(item?.title_en || "")}">
+
+      <label>Persian Title</label>
+      <input name="title_fa" value="${escapeHTML(item?.title_fa || "")}">
+
+      <label>English Description</label>
+      <textarea name="description_en">${escapeHTML(item?.description_en || "")}</textarea>
+
+      <label>Persian Description</label>
+      <textarea name="description_fa">${escapeHTML(item?.description_fa || "")}</textarea>
+
+      <label>English Content</label>
+      <textarea name="content_en">${escapeHTML(item?.content_en || "")}</textarea>
+
+      <label>Persian Content</label>
+      <textarea name="content_fa">${escapeHTML(item?.content_fa || "")}</textarea>
+
+      <label>Image URL</label>
+      <input name="image_url" value="${escapeHTML(item?.image_url || "")}">
+
+      ${strategy ? `
+        <label>Copy Link</label>
+        <input name="copy_link" value="${escapeHTML(item?.copy_link || "")}">
+      ` : ""}
+
+      <label>Slug</label>
+      <input name="slug" value="${escapeHTML(item?.slug || "")}">
+
+      <label>Status</label>
+      <select name="status">
+        <option value="draft" ${item?.status !== "published" ? "selected" : ""}>Draft</option>
+        <option value="published" ${item?.status === "published" ? "selected" : ""}>Published</option>
+      </select>
+
+      <label>Sort Order</label>
+      <input name="sort_order" type="number" value="${item?.sort_order ?? 0}">
+
+      <button type="button" id="saveExtra">Save</button>
+      <button type="button" id="cancelExtra">Cancel</button>
+    </form>
+  `;
+
+  $("#cancelExtra").onclick = () => showExtra(table);
+
+  $("#saveExtra").onclick = async () => {
+    const button = $("#saveExtra");
+    button.disabled = true;
+    button.textContent = "Saving...";
+
+    try {
+      const values = Object.fromEntries(
+        new FormData($("#extraForm")).entries()
+      );
+
+      values.sort_order = Number(values.sort_order || 0);
+      values.slug = values.slug.trim() ||
+        values.title_en.toLowerCase().trim()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "") ||
+        "content-" + Date.now();
+
+      values.published_at = values.status === "published"
+        ? (item?.published_at || new Date().toISOString())
+        : null;
+
+      values.updated_at = new Date().toISOString();
+
+      const result = item
+        ? await db.from(table).update(values).eq("id", item.id)
+        : await db.from(table).insert(values);
+
+      if (result.error) throw result.error;
+
+      message("Saved successfully.");
+      await showExtra(table);
+
+    } catch (error) {
+      message("Save failed: " + error.message, true);
+      button.disabled = false;
+      button.textContent = "Save";
+    }
+  };
+}
+
+async function deleteExtra(table, id) {
+  if (!confirm("Delete this content?")) return;
+
+  const { error } = await db.from(table).delete().eq("id", id);
+
+  if (error) {
+    message(error.message, true);
+    return;
+  }
+
+  message("Deleted successfully.");
+  await showExtra(table);
+}
 
   async function start() {
     if (!db) {
